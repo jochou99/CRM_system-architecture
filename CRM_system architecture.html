@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRM 系統架構</title>
+<style>
+  :root {
+    --bg:#F5F6F8; --surface:#FFF; --surface-1:#F2F3F6; --surface-2:#EAECF1;
+    --border:#E7E9EF; --border-strong:#D5D9E2;
+    --ink:#1A1D26; --text:#1E2333; --text-2:#5A6072; --muted:#9AA0B0;
+    --brand:#5B4FE0; --brand-bg:#EEEBFC;
+    --data:#185FA5; --data-bg:#E6F1FB;
+    --func:#5B4FE0; --func-bg:#EEEBFC;
+    --auto:#7A4FB0; --auto-bg:#F0E9F7;
+    --role:#0F6E56; --role-bg:#E1F5EE;
+    --ext:#B5670F; --ext-bg:#FBF1DD;
+    --ok:#16875A; --warn:#B7791F; --danger:#D6455A;
+    --mono:"SF Mono",ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;
+  }
+  * { box-sizing:border-box; }
+  body { font-family:-apple-system,"Microsoft JhengHei","PingFang TC",sans-serif; background:var(--bg); color:var(--text); margin:0; font-size:14px; line-height:1.65; }
+  svg { fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 32px; }
+
+  .topnav { background:var(--surface); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:30; }
+  .topnav .wrap { display:flex; gap:8px; align-items:center; height:62px; overflow-x:auto; }
+  .tnav { padding:9px 18px; border-radius:10px; font-size:14px; font-weight:600; color:var(--muted); cursor:pointer; border:none; background:none; font-family:inherit; white-space:nowrap; }
+  .tnav:hover { color:var(--text); }
+  .tnav.active { background:var(--ink); color:#fff; }
+
+  .panel { display:none; padding:40px 0 64px; }
+  .panel.active { display:block; }
+  .eyebrow { font-family:var(--mono); font-size:12px; letter-spacing:0.15em; color:var(--muted); margin:0 0 8px; }
+  .sec-title { font-size:26px; font-weight:700; margin:0 0 8px; letter-spacing:-0.01em; }
+  .sec-q { font-size:14px; color:var(--text-2); margin:0 0 30px; }
+
+  /* layered */
+  .arch { display:flex; flex-direction:column; }
+  .layer { border:1px solid var(--border-strong); border-radius:14px; padding:16px 20px; background:var(--surface); }
+  .layer-flow { text-align:center; color:var(--muted); padding:6px 0; }
+  .layer-flow svg { width:20px; height:20px; }
+  .ltag { font-size:11px; font-weight:700; padding:3px 10px; border-radius:12px; display:inline-block; margin-bottom:10px; }
+  .ldesc { font-size:12px; color:var(--text-2); margin:0 0 12px; }
+  .mgrid { display:grid; gap:10px; }
+  .m3 { grid-template-columns:repeat(3,1fr); } .m4 { grid-template-columns:repeat(4,1fr); } .m5 { grid-template-columns:repeat(5,1fr); } .m6 { grid-template-columns:repeat(6,1fr); }
+  .cell { border-radius:8px; padding:11px 13px; font-size:13px; }
+  .cell .cn { font-weight:600; margin:0; } .cell .cs { font-size:10px; color:var(--text-2); margin:1px 0 0; }
+  .layer.data { background:var(--ink); border:none; } .layer.data .ltag { background:rgba(255,255,255,0.15); color:#fff; } .layer.data .ldesc { color:rgba(255,255,255,0.65); }
+  .layer.data .cell { background:rgba(255,255,255,0.08); color:#fff; } .layer.data .cell .cs { color:rgba(255,255,255,0.5); }
+  .layer.func { border-top:3px solid var(--func); } .layer.func .ltag { background:var(--func-bg); color:var(--func); } .layer.func .cell { background:var(--func-bg); }
+  .layer.auto { border-top:3px solid var(--auto); } .layer.auto .ltag { background:var(--auto-bg); color:var(--auto); } .layer.auto .cell { background:var(--auto-bg); }
+  .layer.notify { border-top:3px solid var(--data); } .layer.notify .ltag { background:var(--data-bg); color:var(--data); } .layer.notify .cell { background:var(--data-bg); }
+  .layer.role { border-top:3px solid var(--role); } .layer.role .ltag { background:var(--role-bg); color:var(--role); } .layer.role .cell { background:var(--role-bg); }
+  .layer.ext { border-top:3px solid var(--ext); } .layer.ext .ltag { background:var(--ext-bg); color:var(--ext); } .layer.ext .cell { background:var(--ext-bg); }
+
+  .callout { background:var(--brand-bg); border-left:3px solid var(--brand); border-radius:10px; padding:16px 20px; margin-top:24px; font-size:13px; color:var(--text-2); }
+  .callout b { color:var(--brand); }
+
+  /* ER */
+  .er-legend { display:flex; gap:14px; margin-bottom:20px; flex-wrap:wrap; font-size:12px; color:var(--text-2); }
+  .er-legend .li { display:flex; align-items:center; gap:6px; }
+  .er-legend .ln { width:20px; height:0; border-top:2px solid var(--muted); }
+  .er-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .er-obj { border:1px solid var(--border-strong); border-radius:12px; background:var(--surface); overflow:hidden; }
+  .er-obj.core { border:2px solid var(--brand); }
+  .er-head { padding:12px 16px; border-bottom:1px solid var(--border); }
+  .er-name { font-size:15px; font-weight:700; margin:0; }
+  .er-en { font-family:var(--mono); font-size:10px; color:var(--muted); }
+  .er-fields { padding:10px 16px; }
+  .er-field { font-size:12px; color:var(--text-2); padding:3px 0; display:flex; justify-content:space-between; }
+  .er-field .fk { color:var(--brand); font-family:var(--mono); font-size:10px; }
+  .er-rel { padding:8px 16px; border-top:1px dashed var(--border-strong); font-size:11px; color:var(--muted); }
+  .er-rel b { color:var(--text-2); }
+
+  /* matrix */
+  .matrix { overflow-x:auto; border:1px solid var(--border); border-radius:12px; }
+  .mx { border-collapse:collapse; width:100%; min-width:720px; font-size:13px; }
+  .mx th, .mx td { padding:10px 12px; text-align:center; border-bottom:1px solid var(--border); border-right:1px solid var(--border); }
+  .mx th { background:var(--surface-1); font-weight:700; font-size:12px; color:var(--text-2); }
+  .mx th:first-child, .mx td:first-child { text-align:left; font-weight:600; background:var(--surface-1); position:sticky; left:0; }
+  .mx .dot { width:9px; height:9px; border-radius:50%; background:var(--brand); display:inline-block; }
+  .mx .dot.auto { border-radius:0; background:var(--ok); transform:rotate(45deg); width:8px; height:8px; }
+  .mx td.on { background:var(--brand-bg); }
+
+  /* state machine (vertical) */
+  .sm-v { max-width:560px; }
+  .sm-node { border:1px solid var(--border-strong); border-radius:12px; padding:14px 22px; background:var(--surface); display:inline-flex; align-items:center; gap:14px; min-width:200px; }
+  .sm-node .sm-dot { width:12px; height:12px; border-radius:50%; background:var(--brand); flex-shrink:0; }
+  .sm-node.renew, .sm-node.expand { border-left:3px solid var(--role); }
+  .sm-node .sn { font-size:17px; font-weight:700; margin:0; }
+  .sm-node .sc { font-size:12px; color:var(--text-2); margin:1px 0 0; }
+  .sm-trans { display:flex; align-items:center; gap:10px; padding:8px 0 8px 28px; position:relative; }
+  .sm-trans::before { content:''; position:absolute; left:33px; top:0; bottom:0; width:2px; background:var(--border-strong); }
+  .sm-trans svg { width:16px; height:16px; z-index:1; }
+  .sm-trans.manual { color:var(--brand); } .sm-trans.manual svg { color:var(--brand); }
+  .sm-trans.auto { color:var(--ok); } .sm-trans.auto svg { color:var(--ok); }
+  .sm-cond { font-size:12px; font-weight:600; }
+  .sm-kind { font-size:10px; font-weight:700; padding:2px 8px; border-radius:8px; }
+  .sm-kind.manual { background:var(--brand-bg); color:var(--brand); }
+  .sm-kind.auto { background:var(--role-bg); color:var(--ok); }
+  .sm-legend { display:flex; gap:16px; margin-bottom:18px; font-size:12px; color:var(--text-2); }
+  .sm-legend .li { display:flex; align-items:center; gap:6px; }
+
+  /* perm matrix reuse .mx */
+  .perm-yes { color:var(--ok); font-weight:700; } .perm-no { color:var(--muted); } .perm-part { color:var(--warn); font-weight:600; font-size:11px; }
+
+  /* integration */
+  .integ { display:grid; grid-template-columns:1fr auto 1fr; gap:16px; align-items:center; }
+  .integ-box { border:1px solid var(--border-strong); border-radius:12px; padding:16px 18px; background:var(--surface); }
+  .integ-box.crm { border:2px solid var(--brand); }
+  .integ-box h4 { margin:0 0 8px; font-size:14px; font-weight:700; }
+  .integ-box .it { font-size:12px; color:var(--text-2); padding:3px 0; }
+  .integ-mid { text-align:center; color:var(--muted); }
+  .integ-mid svg { width:26px; height:26px; }
+  .integ-mid .ml { font-size:11px; display:block; margin-top:4px; }
+
+  /* operation flows */
+  .wf-switch { display:inline-flex; gap:4px; background:var(--surface-1); border-radius:10px; padding:4px; margin-bottom:20px; flex-wrap:wrap; }
+  .wf-sw { padding:8px 18px; border-radius:8px; font-size:13px; font-weight:600; color:var(--text-2); border:none; background:none; cursor:pointer; font-family:inherit; }
+  .wf-sw.active { background:var(--surface); color:var(--brand); box-shadow:0 1px 2px rgba(30,35,51,0.08); }
+  .wf-view { display:none; }
+  .wf-view.active { display:block; }
+  .wf-hint { font-size:13px; color:var(--text-2); margin:0 0 18px; }
+  .wf-card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px 20px; margin-bottom:12px; }
+  .wf-card.todo { border-style:dashed; border-color:var(--border-strong); background:var(--surface-1); }
+  .wf-card-head { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .wf-badge { font-size:11px; font-weight:700; padding:3px 10px; border-radius:10px; }
+  .wf-badge.ops { background:var(--func-bg); color:var(--func); }
+  .wf-badge.config { background:var(--auto-bg); color:var(--auto); }
+  .wf-badge.todo { background:#FCE9C8; color:#8A5A00; }
+  .wf-card-title { font-size:15px; font-weight:700; }
+  .wf-steps { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .wf-step { font-size:13px; background:var(--surface-1); border:1px solid var(--border); border-radius:8px; padding:7px 13px; }
+  .wf-card.todo .wf-step { background:var(--surface); }
+  .wf-sep { color:var(--muted); font-weight:700; }
+  .wf-supports { font-size:12px; color:var(--role); margin:12px 0 0; padding-top:10px; border-top:1px dashed var(--border-strong); }
+  .todo-list { margin:6px 0 0; padding-left:18px; font-size:13px; color:var(--text-2); }
+  .todo-list li { margin-bottom:6px; }
+  .todo-list b { color:var(--text); }
+
+  @media (max-width:860px){
+    .m3,.m4,.m5,.m6,.er-grid,.integ { grid-template-columns:1fr 1fr; }
+    .integ { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topnav">
+  <div class="wrap">
+    <button class="tnav active" data-t="layer">分層架構</button>
+    <button class="tnav" data-t="flow">操作流程</button>
+    <button class="tnav" data-t="state">狀態機</button>
+    <button class="tnav" data-t="matrix">功能 × 漏斗</button>
+    <button class="tnav" data-t="perm">權限矩陣</button>
+    <button class="tnav" data-t="integ">整合點</button>
+    <button class="tnav" data-t="er">資料物件關聯</button>
+  </div>
+</div>
+
+<!-- ===== Layer ===== -->
+<section class="panel active" id="p-layer">
+  <div class="wrap">
+    <p class="eyebrow">CRM · VIEW 01</p>
+    <h1 class="sec-title">分層架構</h1>
+    <p class="sec-q">CRM 系統內部由六層組成。由下而上:資料層是地基,功能層是操作,自動化層是引擎,通知層送出訊息,角色層控制存取,外部串接是邊界。</p>
+
+    <div class="arch">
+      <div class="layer role">
+        <span class="ltag">角色層 · 存取控制</span>
+        <p class="ldesc">三種角色,各自的功能可見與操作範圍(詳見「權限矩陣」)。</p>
+        <div class="mgrid m3">
+          <div class="cell"><p class="cn">執行者</p><p class="cs">業務 / 客服 · 每日操作</p></div>
+          <div class="cell"><p class="cn">管理者</p><p class="cs">主管 · 看板 / 績效</p></div>
+          <div class="cell"><p class="cn">設定者</p><p class="cs">後台 · 自動化 / 欄位</p></div>
+        </div>
+      </div>
+      <div class="layer-flow"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div>
+
+      <div class="layer func">
+        <span class="ltag">功能層 · 業務操作</span>
+        <p class="ldesc">業務每天用的功能模組,對應六段漏斗的各種操作。</p>
+        <div class="mgrid m4">
+          <div class="cell"><p class="cn">儀表板</p></div>
+          <div class="cell"><p class="cn">名單庫</p><p class="cs">篩選 / 分群 / 推播</p></div>
+          <div class="cell"><p class="cn">帳號管理</p><p class="cs">企業 / 個人 / 開通</p></div>
+          <div class="cell"><p class="cn">商機 / Pipeline</p></div>
+          <div class="cell"><p class="cn">任務管理</p></div>
+          <div class="cell"><p class="cn">微客製代理人</p><p class="cs">組服務 / 產生報價</p></div>
+          <div class="cell"><p class="cn">客戶詳情</p><p class="cs">360 視圖</p></div>
+          <div class="cell"><p class="cn">互動記錄</p></div>
+        </div>
+      </div>
+      <div class="layer-flow"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div>
+
+      <div class="layer auto">
+        <span class="ltag">自動化層 · 引擎</span>
+        <p class="ldesc">讓功能自動運作的規則引擎。偵測資料層條件,觸發動作;自訂欄位擴充可判斷的資料。</p>
+        <div class="mgrid m3">
+          <div class="cell"><p class="cn">自動化規則</p><p class="cs">當 [條件] → 執行 [動作]</p></div>
+          <div class="cell"><p class="cn">自訂欄位</p><p class="cs">擴充物件欄位</p></div>
+          <div class="cell"><p class="cn">分群引擎</p><p class="cs">條件式 / AI 打包</p></div>
+        </div>
+      </div>
+      <div class="layer-flow"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></div>
+
+      <div class="layer notify">
+        <span class="ltag">通知層 · 訊息送達</span>
+        <p class="ldesc">自動化動作與人工操作產生的訊息,依管道送出。</p>
+        <div class="mgrid m4">
+          <div class="cell"><p class="cn">站內通知</p></div>
+          <div class="cell"><p class="cn">Email</p></div>
+          <div class="cell"><p class="cn">LINE</p></div>
+          <div class="cell"><p class="cn">跟單待辦</p><p class="cs">寫入任務</p></div>
+        </div>
+      </div>
+      <div class="layer-flow"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></div>
+
+      <div class="layer data">
+        <span class="ltag">資料層 · 地基(11 物件)</span>
+        <p class="ldesc">CRM 專用的客戶資料。所有功能讀寫這一份,是單一事實來源(詳見「資料物件關聯」)。</p>
+        <div class="mgrid m6">
+          <div class="cell"><p class="cn">公司</p><p class="cs">Account</p></div>
+          <div class="cell"><p class="cn">聯絡人</p><p class="cs">Contact</p></div>
+          <div class="cell"><p class="cn">所在階段</p><p class="cs">Stage</p></div>
+          <div class="cell"><p class="cn">事件</p><p class="cs">Event</p></div>
+          <div class="cell"><p class="cn">來源</p><p class="cs">Source</p></div>
+          <div class="cell"><p class="cn">分群</p><p class="cs">Segment</p></div>
+          <div class="cell"><p class="cn">商機</p><p class="cs">Opportunity</p></div>
+          <div class="cell"><p class="cn">合約</p><p class="cs">Contract</p></div>
+          <div class="cell"><p class="cn">續約風險</p><p class="cs">RenewalRisk</p></div>
+          <div class="cell"><p class="cn">目標值</p><p class="cs">QuotaTarget</p></div>
+          <div class="cell"><p class="cn">負責人</p><p class="cs">Owner</p></div>
+        </div>
+      </div>
+      <div class="layer-flow"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+
+      <div class="layer ext">
+        <span class="ltag">外部串接 · 邊界</span>
+        <p class="ldesc">CRM 發訊號、外部執行。CRM 不重複造這些能力。</p>
+        <div class="mgrid m5">
+          <div class="cell"><p class="cn">EDM / SMTP</p><p class="cs">群發行銷郵件</p></div>
+          <div class="cell"><p class="cn">Email 寄送</p><p class="cs">單一客戶跟進</p></div>
+          <div class="cell"><p class="cn">Google Calendar / Meet</p><p class="cs">建立會議</p></div>
+          <div class="cell"><p class="cn">LINE API</p><p class="cs">推播</p></div>
+          <div class="cell"><p class="cn">電子簽署</p><p class="cs">合約簽核</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout"><b>分層的意義:</b>資料層是唯一事實來源,上面每一層都依賴它。自動化層是 CRM 的差異化核心——它讓功能不只是「給人操作」,而是能依資料自動運作。通知層獨立出來,是因為「送什麼訊息」和「用什麼管道送」該分開設計。</div>
+  </div>
+</section>
+
+<!-- ===== ER ===== -->
+<section class="panel" id="p-er">
+  <div class="wrap">
+    <p class="eyebrow">CRM · VIEW 07</p>
+    <h1 class="sec-title">資料物件關聯</h1>
+    <p class="sec-q">11 個資料物件怎麼連。公司(Account)是主鍵,大多數物件掛在它底下。這是工程建表的依據。</p>
+
+    <div class="er-legend">
+      <span class="li"><span class="ln"></span>關聯</span>
+      <span class="li"><span class="er-field"><span class="fk">PK</span></span> 主鍵</span>
+      <span class="li"><span class="er-field"><span class="fk">FK</span></span> 外鍵</span>
+      <span class="li"><span style="border:2px solid var(--brand);border-radius:4px;width:14px;height:14px;display:inline-block;"></span> 核心物件</span>
+    </div>
+
+    <div class="er-grid">
+      <div class="er-obj core">
+        <div class="er-head"><p class="er-name">公司 Account</p><span class="er-en">永久主鍵</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>id</span><span class="fk">PK</span></div>
+          <div class="er-field"><span>統編 / 產業 / 規模</span><span></span></div>
+          <div class="er-field"><span>地區</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>1 對多 →</b> 聯絡人、商機、合約、事件</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">聯絡人 Contact</p><span class="er-en">一個人一列</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>id</span><span class="fk">PK</span></div>
+          <div class="er-field"><span>公司</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>姓名 / 職稱 / 角色</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>多 對 1 →</b> 公司</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">所在階段 StageMembership</p><span class="er-en">漏斗本身</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>公司</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>當前階段</span><span></span></div>
+          <div class="er-field"><span>進入時間 / 來源階段</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>屬於 →</b> 公司 · 由事件推進</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">商機 Opportunity</p><span class="er-en">可多筆</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>id</span><span class="fk">PK</span></div>
+          <div class="er-field"><span>公司</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>金額 / 機率 / 階段</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>多 對 1 →</b> 公司 · <b>1 對多 →</b> 合約</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">合約 Contract</p><span class="er-en">已成交</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>id</span><span class="fk">PK</span></div>
+          <div class="er-field"><span>商機 / 公司</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>月收入 / 到期日</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>來自 →</b> 商機 · 續約率從這算</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">事件 Event</p><span class="er-en">狀態的投影</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>公司 / 聯絡人</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>類型 / 時間</span><span></span></div>
+          <div class="er-field"><span>內容</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>推進 →</b> 所在階段</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">來源 Source</p><span class="er-en">封閉清單</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>活動 / 展覽 / 廣告</span><span></span></div>
+          <div class="er-field"><span>說明會 / 推薦 / 自來</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>標記於 →</b> 公司 / 聯絡人</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">分群 Segment</p><span class="er-en">條件組合</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>產業 / 規模</span><span></span></div>
+          <div class="er-field"><span>職稱 / 年資條件</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>篩選 →</b> 公司 / 聯絡人</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">續約風險 RenewalRisk</p><span class="er-en">健康度</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>公司</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>到期日 / 健康度</span><span></span></div>
+          <div class="er-field"><span>風險原因</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>屬於 →</b> 公司</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">負責人 Owner</p><span class="er-en">每段有主人</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>公司 / 商機</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>負責同仁</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>指派於 →</b> 公司 / 商機 / 階段</div>
+      </div>
+
+      <div class="er-obj">
+        <div class="er-head"><p class="er-name">目標值 QuotaTarget</p><span class="er-en">績效基準</span></div>
+        <div class="er-fields">
+          <div class="er-field"><span>負責人</span><span class="fk">FK</span></div>
+          <div class="er-field"><span>每季目標 / 達成率</span><span></span></div>
+        </div>
+        <div class="er-rel"><b>綁定 →</b> 負責人 · Pipeline 覆蓋率比對</div>
+      </div>
+    </div>
+
+    <div class="callout"><b>建表重點:</b>公司是永久主鍵,聯絡人 / 商機 / 合約 / 事件都掛外鍵到它。特別注意「所在階段」不是欄位而是獨立物件——因為一家公司在不同商機線可能有不同階段,且要記錄「何時進來、從哪來」,這是漏斗分析的基礎。</div>
+  </div>
+</section>
+
+<!-- ===== Operation flows ===== -->
+<section class="panel" id="p-flow">
+  <div class="wrap">
+    <p class="eyebrow">CRM · VIEW 02</p>
+    <h1 class="sec-title">操作流程</h1>
+    <p class="sec-q">使用者在 CRM 裡實際會跑的操作流程。業務每天跑的操作流,以及設定者做一次的配置流。這是「人的操作序列」,和「狀態機」的資料狀態流轉不同。</p>
+
+    <div class="wf-switch">
+      <button class="wf-sw active" data-wf="ops">業務操作流</button>
+      <button class="wf-sw" data-wf="config">設定者配置流</button>
+    </div>
+
+    <div class="wf-view active" id="wf-ops">
+      <p class="wf-hint">執行者 / 管理者每天在 CRM 裡跑的操作。每個是獨立流程,不是單一漏斗。</p>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge ops">操作流</span><span class="wf-card-title">更新名單</span></div>
+        <div class="wf-steps"><span class="wf-step">名單庫</span><span class="wf-sep">→</span><span class="wf-step">篩選</span><span class="wf-sep">→</span><span class="wf-step">選取</span><span class="wf-sep">→</span><span class="wf-step">發 EDM / LINE / 匯出</span></div></div>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge ops">操作流</span><span class="wf-card-title">建立推播</span></div>
+        <div class="wf-steps"><span class="wf-step">選擇分群</span><span class="wf-sep">→</span><span class="wf-step">渠道 · 帳號</span><span class="wf-sep">→</span><span class="wf-step">生成文案</span><span class="wf-sep">→</span><span class="wf-step">生成圖文</span><span class="wf-sep">→</span><span class="wf-step">定版發送</span></div></div>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge ops">操作流</span><span class="wf-card-title">新增分群</span></div>
+        <div class="wf-steps"><span class="wf-step">名單庫勾選</span><span class="wf-sep">→</span><span class="wf-step">新增分群</span><span class="wf-sep">→</span><span class="wf-step">填名稱 / 說明</span><span class="wf-sep">→</span><span class="wf-step">套用</span></div></div>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge ops">操作流</span><span class="wf-card-title">幫客戶開試用 / 開通服務</span></div>
+        <div class="wf-steps"><span class="wf-step">帳號管理</span><span class="wf-sep">→</span><span class="wf-step">選客戶</span><span class="wf-sep">→</span><span class="wf-step">管理開通服務</span><span class="wf-sep">→</span><span class="wf-step">開關模組 / 設試用期</span></div></div>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge ops">操作流</span><span class="wf-card-title">跟進客戶</span></div>
+        <div class="wf-steps"><span class="wf-step">客戶詳情頁</span><span class="wf-sep">→</span><span class="wf-step">記錄電話 / 寄 Email / 建 Meeting / 寫備註</span><span class="wf-sep">→</span><span class="wf-step">寫入互動時間軸</span></div></div>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge ops">操作流</span><span class="wf-card-title">產生報價(微客製代理人)</span></div>
+        <div class="wf-steps"><span class="wf-step">輸入客戶需求</span><span class="wf-sep">→</span><span class="wf-step">組服務組合</span><span class="wf-sep">→</span><span class="wf-step">產生報價單</span></div>
+        <p class="wf-supports">只產生報價,不走簽核。送客戶簽署是另一條「合約流程」(見狀態機訂閱段)</p></div>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge ops">操作流</span><span class="wf-card-title">管理任務</span></div>
+        <div class="wf-steps"><span class="wf-step">任務管理 / 跟單待辦</span><span class="wf-sep">→</span><span class="wf-step">新增 / 指派</span><span class="wf-sep">→</span><span class="wf-step">完成 · 改狀態</span></div></div>
+
+      <div class="wf-card todo"><div class="wf-card-head"><span class="wf-badge todo">待開發</span><span class="wf-card-title">以下流程原型還沒有,已排入開發</span></div>
+        <ul class="todo-list">
+          <li><b>名單認領 / 指派</b> — 新名單進池 → 業務認領 or 主管指派</li>
+          <li><b>名單轉帳號</b> — 註冊分界點:名單 → 開通帳號 → 轉入帳號管理</li>
+          <li><b>合約簽核</b> — 報價 → 送客戶簽署(電子簽署)→ 回簽自動生效</li>
+          <li><b>續約流程</b> — 到期前提醒 → 洽談 → 換約 or 流失</li>
+        </ul></div>
+    </div>
+
+    <div class="wf-view" id="wf-config">
+      <p class="wf-hint">設定者偶爾做一次的配置。不是每天跑,但它是業務操作流能自動運作的前提。</p>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge config">配置流</span><span class="wf-card-title">設定自動化規則</span></div>
+        <div class="wf-steps"><span class="wf-step">自動化規則</span><span class="wf-sep">→</span><span class="wf-step">新增規則</span><span class="wf-sep">→</span><span class="wf-step">當 [條件]</span><span class="wf-sep">→</span><span class="wf-step">執行 [動作]</span><span class="wf-sep">→</span><span class="wf-step">儲存啟用</span></div>
+        <p class="wf-supports">支撐業務流:名單未指派通知、試用未啟用提醒、續約風險燈</p></div>
+
+      <div class="wf-card"><div class="wf-card-head"><span class="wf-badge config">配置流</span><span class="wf-card-title">新增自訂欄位</span></div>
+        <div class="wf-steps"><span class="wf-step">自訂欄位</span><span class="wf-sep">→</span><span class="wf-step">選物件</span><span class="wf-sep">→</span><span class="wf-step">設名稱 / 型別</span><span class="wf-sep">→</span><span class="wf-step">儲存</span></div>
+        <p class="wf-supports">支撐業務流:詳情頁欄位、名單篩選、自動化條件</p></div>
+
+      <div class="wf-card todo"><div class="wf-card-head"><span class="wf-badge todo">待開發</span><span class="wf-card-title">以下配置原型還沒有</span></div>
+        <ul class="todo-list">
+          <li><b>服務方案設定</b> — 設定者定義有哪些方案 / 模組組合可賣,微客製代理人組報價時才有得選</li>
+          <li><b>權限設定細節</b> — 三種角色的細部權限矩陣(見「權限矩陣」)</li>
+          <li><b>API 串接設定</b> — Email SMTP、LINE API、電子簽署的參數綁定</li>
+        </ul></div>
+    </div>
+
+    <div class="callout"><b>操作流程 vs 狀態機:</b>這頁是「使用者點什麼、做什麼」的操作序列;「狀態機」是「客戶資料的階段怎麼變」。兩者對應但不同——一個是人的動作,一個是資料的狀態。分開看才不會混淆。</div>
+  </div>
+</section>
+
+<!-- ===== Matrix ===== -->
+<section class="panel" id="p-matrix">
+  <div class="wrap">
+    <p class="eyebrow">CRM · VIEW 04</p>
+    <h1 class="sec-title">功能 × 漏斗矩陣</h1>
+    <p class="sec-q">哪個功能服務漏斗的哪一段。●=人工操作,◆=自動觸發。看得出每段漏斗有沒有功能覆蓋、哪裡靠自動化。</p>
+    <div class="er-legend" style="margin-bottom:16px;">
+      <span class="li"><span class="dot" style="width:9px;height:9px;border-radius:50%;background:var(--brand);display:inline-block;"></span> 人工操作</span>
+      <span class="li"><span style="width:8px;height:8px;background:var(--ok);transform:rotate(45deg);display:inline-block;"></span> 自動觸發</span>
+    </div>
+
+    <div class="matrix">
+      <table class="mx">
+        <thead><tr><th>功能 \ 漏斗</th><th>觸達</th><th>名單</th><th>試用</th><th>訂閱</th><th>續約</th><th>擴張</th></tr></thead>
+        <tbody>
+          <tr><td>名單庫 / 分群</td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td></td><td></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td></tr>
+          <tr><td>推播</td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot auto"></span></td><td></td><td class="on"><span class="dot"></span></td><td></td></tr>
+          <tr><td>帳號管理 / 開通</td><td></td><td></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td></tr>
+          <tr><td>商機 / Pipeline</td><td></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td></tr>
+          <tr><td>微客製代理人 / 合約</td><td></td><td></td><td></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot"></span></td></tr>
+          <tr><td>任務</td><td></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot"></span></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot auto"></span></td></tr>
+          <tr><td>自動化規則</td><td></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot auto"></span></td><td></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot auto"></span></td></tr>
+          <tr><td>使用率追蹤</td><td></td><td></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot auto"></span></td><td class="on"><span class="dot auto"></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout"><b>從矩陣看出的產品洞察:</b>
+      <ul class="todo-list" style="margin-top:8px;">
+        <li><b>觸達段幾乎全空</b> — 觸達主要靠中控的行銷官網(官網填表、活動報名),CRM 只負責接收流入的名單,不做觸達本身。</li>
+        <li><b>續約 / 擴張段最密集且高度自動化</b> — 這兩段的綠菱(自動觸發)最多,是 B2B SaaS 的營收關鍵(NRR 淨收入留存)。留住老客戶、讓他們加購,比拉新客成本更低、價值更高,CRM 的差異化集中在這裡。</li>
+        <li><b>任務與自動化貫穿中後段</b> — 從名單到擴張,任務多由自動化規則產生(綠菱),代表系統會主動建待辦提醒業務,不靠人記。</li>
+        <li><b>使用率追蹤是後段的引擎</b> — 從試用開始全程自動追蹤,它是判斷「試用要不要催啟用、續約有沒有風險、能不能擴張」的共同資料來源。</li>
+        <li><b>商機 / Pipeline 覆蓋最廣</b> — 從名單到擴張幾乎每段都有,因為每段都可能產生新的生意機會(新簽、續約、加購)。</li>
+        <li><b>空白格是未來補功能的提示</b> — 每個空格代表「這段漏斗這個功能還沒做」,是後續開發的候選清單。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===== State machine ===== -->
+<section class="panel" id="p-state">
+  <div class="wrap">
+    <p class="eyebrow">CRM · VIEW 03</p>
+    <h1 class="sec-title">漏斗狀態機</h1>
+    <p class="sec-q">客戶在六段漏斗怎麼流轉、什麼條件推進到下一段。這是「所在階段」物件的核心邏輯,也是自動化規則的判斷基礎。</p>
+
+    <div class="sm-legend">
+      <span class="li"><span style="width:12px;height:2px;background:var(--brand);display:inline-block;"></span> 人工推進(需業務確認)</span>
+      <span class="li"><span style="width:12px;height:2px;background:var(--ok);display:inline-block;"></span> 自動推進(條件觸發)</span>
+    </div>
+    <div class="sm-v">
+      <div class="sm-node"><span class="sm-dot"></span><div><p class="sn">觸達</p><p class="sc">來源標記</p></div></div>
+      <div class="sm-trans auto"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="sm-cond">填表 / 留資</span><span class="sm-kind auto">自動</span></div>
+      <div class="sm-node"><span class="sm-dot"></span><div><p class="sn">名單</p><p class="sc">未指派 → 認領</p></div></div>
+      <div class="sm-trans manual"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="sm-cond">標記合格 / 開試用</span><span class="sm-kind manual">人工</span></div>
+      <div class="sm-node"><span class="sm-dot"></span><div><p class="sn">試用</p><p class="sc">啟用追蹤</p></div></div>
+      <div class="sm-trans auto"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="sm-cond">回簽 / 付費</span><span class="sm-kind auto">自動</span></div>
+      <div class="sm-node"><span class="sm-dot"></span><div><p class="sn">訂閱</p><p class="sc">回簽自動生效</p></div></div>
+      <div class="sm-trans auto"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="sm-cond">到期前 N 天</span><span class="sm-kind auto">自動</span></div>
+      <div class="sm-node renew"><span class="sm-dot"></span><div><p class="sn">續約</p><p class="sc">風險監控</p></div></div>
+      <div class="sm-trans auto"><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="sm-cond">使用率超門檻</span><span class="sm-kind auto">自動</span></div>
+      <div class="sm-node expand"><span class="sm-dot"></span><div><p class="sn">擴張</p><p class="sc">加購 / 升級</p></div></div>
+    </div>
+
+    <div class="callout"><b>狀態機的關鍵設計:</b>推進條件多數可自動判斷(付費、使用率、到期日),所以能交給自動化規則。但有些需人工確認(標記合格、認領),這是「人機協作」的分界。續約 / 擴張不是終點——擴張後可能再開新商機,回到訂閱迴圈,所以這其實是個循環而非直線。</div>
+  </div>
+</section>
+
+<!-- ===== Permission ===== -->
+<section class="panel" id="p-perm">
+  <div class="wrap">
+    <p class="eyebrow">CRM · VIEW 05</p>
+    <h1 class="sec-title">權限矩陣</h1>
+    <p class="sec-q">三種角色各能對哪些功能做什麼。這是工程做權限控制(RBAC)的依據。✓=可存取,部分=僅限本人 / 唯讀。</p>
+
+    <div class="matrix">
+      <table class="mx">
+        <thead><tr><th>功能 \ 角色</th><th>執行者</th><th>管理者</th><th>設定者</th></tr></thead>
+        <tbody>
+          <tr><td>名單庫 / 分群</td><td class="on"><span class="perm-yes">✓</span></td><td class="on"><span class="perm-yes">✓</span></td><td><span class="perm-no">—</span></td></tr>
+          <tr><td>客戶詳情 / 跟進</td><td><span class="perm-part">本人負責</span></td><td class="on"><span class="perm-yes">✓ 全部</span></td><td><span class="perm-no">—</span></td></tr>
+          <tr><td>商機 / 報價</td><td><span class="perm-part">本人負責</span></td><td class="on"><span class="perm-yes">✓ 全部</span></td><td><span class="perm-no">—</span></td></tr>
+          <tr><td>Pipeline 看板(跨客戶)</td><td><span class="perm-no">—</span></td><td class="on"><span class="perm-yes">✓</span></td><td><span class="perm-no">—</span></td></tr>
+          <tr><td>團隊績效</td><td><span class="perm-no">—</span></td><td class="on"><span class="perm-yes">✓</span></td><td><span class="perm-no">—</span></td></tr>
+          <tr><td>帳號管理 / 開通</td><td class="on"><span class="perm-yes">✓</span></td><td class="on"><span class="perm-yes">✓</span></td><td><span class="perm-no">—</span></td></tr>
+          <tr><td>自動化規則</td><td><span class="perm-no">—</span></td><td><span class="perm-no">—</span></td><td class="on"><span class="perm-yes">✓</span></td></tr>
+          <tr><td>自訂欄位</td><td><span class="perm-no">—</span></td><td><span class="perm-no">—</span></td><td class="on"><span class="perm-yes">✓</span></td></tr>
+          <tr><td>API 串接 / 權限設定</td><td><span class="perm-no">—</span></td><td><span class="perm-no">—</span></td><td class="on"><span class="perm-yes">✓</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout"><b>權限設計的原則:</b>執行者看「本人負責」的客戶(避免業務互相看單);管理者看「全部」但不碰設定;設定者碰系統配置但不碰個別客戶資料。三者職責不重疊,是最小權限原則。「本人負責 / 全部」的差異,靠資料層的 Owner 物件判斷。</div>
+  </div>
+</section>
+
+<!-- ===== Integration ===== -->
+<section class="panel" id="p-integ">
+  <div class="wrap">
+    <p class="eyebrow">CRM · VIEW 06</p>
+    <h1 class="sec-title">整合點 · 資料交接</h1>
+    <p class="sec-q">CRM 不是孤島。名單從中控行銷官網流入,產品使用訊號回流 CRM,推播 / 簽核走外部平台。這些是 CRM 的邊界介面。</p>
+
+    <div class="integ">
+      <div class="integ-box">
+        <h4>中控 · 行銷官網</h4>
+        <p class="it">官網填表</p>
+        <p class="it">活動頁報名</p>
+        <p class="it">展場名單</p>
+      </div>
+      <div class="integ-mid"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg><span class="ml">名單流入</span></div>
+      <div class="integ-box crm">
+        <h4>CRM(觸達 / 名單段)</h4>
+        <p class="it">建立聯絡人</p>
+        <p class="it">記錄來源</p>
+      </div>
+    </div>
+
+    <div class="integ" style="margin-top:16px;">
+      <div class="integ-box">
+        <h4>START-ONE 產品</h4>
+        <p class="it">客戶登入 / 使用</p>
+        <p class="it">功能使用率</p>
+        <p class="it">席次活躍度</p>
+      </div>
+      <div class="integ-mid"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg><span class="ml">使用訊號回流</span></div>
+      <div class="integ-box crm">
+        <h4>CRM(試用 / 續約段)</h4>
+        <p class="it">使用率追蹤</p>
+        <p class="it">續約風險判斷</p>
+      </div>
+    </div>
+
+    <div class="integ" style="margin-top:16px;">
+      <div class="integ-box crm">
+        <h4>CRM(發訊號)</h4>
+        <p class="it">推播對象 / 內容</p>
+        <p class="it">報價 / 合約</p>
+      </div>
+      <div class="integ-mid"><svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg><span class="ml">外部執行</span></div>
+      <div class="integ-box">
+        <h4>外部平台</h4>
+        <p class="it">EDM / SMTP 發送</p>
+        <p class="it">LINE API 推播</p>
+        <p class="it">電子簽署</p>
+      </div>
+    </div>
+
+    <div class="callout"><b>整合設計的邊界原則:</b>CRM 負責「掌握客戶資料 + 決定發什麼」,不負責「實際發送」。名單流入是唯一「別人寫進 CRM」的口(來自中控);使用訊號回流讓 CRM 能判斷續約風險;發訊號則是 CRM 交給外部平台執行。三個整合點界線清楚,避免 CRM 變成什麼都做的大雜燴。</div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll('.tnav').forEach(t=>t.addEventListener('click',()=>{
+    document.querySelectorAll('.tnav').forEach(x=>x.classList.remove('active')); t.classList.add('active');
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('p-'+t.dataset.t).classList.add('active');
+    window.scrollTo({top:0,behavior:'smooth'});
+  }));
+  document.querySelectorAll('.wf-sw').forEach(t=>t.addEventListener('click',()=>{
+    document.querySelectorAll('.wf-sw').forEach(x=>x.classList.remove('active')); t.classList.add('active');
+    document.querySelectorAll('.wf-view').forEach(v=>v.classList.remove('active'));
+    document.getElementById('wf-'+t.dataset.wf).classList.add('active');
+  }));
+</script>
+</body>
+</html>
